@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  # Run CI on feature branches in the fork so the workflow can be validated
+  # before the first PR that introduces it is merged into the upstream default branch.
+  push:
+    branches:
+      - "feature/issue-*"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Backend checks, tests, Prisma validation, and frontend build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 20
+
+      # Cache npm's download cache, not node_modules. The key follows all
+      # workspace manifests because this repository does not yet commit a lockfile.
+      - name: Cache npm downloads
+        uses: actions/cache@v5
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-node-20-${{ hashFiles('package.json', 'client/package.json', 'server/package.json') }}
+          restore-keys: |
+            npm-${{ runner.os }}-node-20-
+
+      - name: Install workspace dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Check backend syntax
+        run: npm run check -w server
+
+      - name: Validate Prisma schema
+        run: npm run db:validate -w server
+        env:
+          # Prisma validates the schema without opening a database connection.
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/devflow?schema=public
+
+      - name: Generate Prisma client
+        run: npm run db:generate -w server
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/devflow?schema=public
+
+      - name: Run backend tests
+        run: npm run test -w server
+
+      - name: Build React client
+        run: npm run build -w client

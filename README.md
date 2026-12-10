@@ -5,14 +5,14 @@ A student-built project management SaaS using **React + Node.js + Express + Post
 ## Monorepo
 - `client/`: React + Vite frontend
 - `server/`: Express API using MVC-style modules
-- `docs/`: architecture, setup and contribution guides
+- `docs/`: architecture, setup, [environment configuration](docs/ENVIRONMENT.md), [pagination](docs/PAGINATION.md), and contribution guides
 - `docker-compose.yml`: local PostgreSQL
 
 ## Prerequisites
 Node.js 20+, npm 10+, Docker Desktop (recommended).
 
 ## Quick start
-1. Copy `server/.env.example` to `server/.env`.
+1. Copy `server/.env.example` to `server/.env` (see [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md) for variable details and production requirements).
 2. Start PostgreSQL: `docker compose up -d`.
 3. Install dependencies: `npm install`.
 4. Generate Prisma client and migrate: `npm run db:generate && npm run db:migrate`.
