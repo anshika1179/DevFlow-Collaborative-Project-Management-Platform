@@ -27,3 +27,17 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md), choose an open issue, wait for assignme
 
 ## Project status
 This repository contains the initial working foundation. Features are intentionally divided into GitHub issues for student implementation.
+
+
+## Comments API (Issue #61)
+- `GET /api/tasks/:taskId/comments` — List comments for a task (tenant-isolated).
+- `POST /api/tasks/:taskId/comments` — Create a new comment on a task.
+- `PATCH /api/comments/:commentId` — Edit a comment (author only; sets `editedAt`).
+- `DELETE /api/comments/:commentId` — Soft-delete a comment (author or organization `ADMIN`; sets `deletedAt` and `deletedById` to preserve audit history).
+
+### Edge cases & authorization
+- Requests without `x-user-id` and `x-org-id` headers return `401`.
+- Cross-organization access returns `404` (tenant isolation).
+- Non-author edits and non-author, non-admin deletes return `403`.
+- Empty or >2000-character comment content returns `400`.
+- Editing or deleting an already soft-deleted comment returns `404`.

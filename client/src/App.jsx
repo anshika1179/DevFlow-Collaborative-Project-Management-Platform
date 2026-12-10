@@ -1,4 +1,5 @@
 import { Link, Route, Routes } from 'react-router-dom';
+import CommentsPanel from './components/CommentsPanel.jsx';
 
 function Home() {
   return <main className="shell">
@@ -10,6 +11,7 @@ function Home() {
       <div className="actions"><a className="primary" href="https://github.com/rajan9test/DevFlow-Collaborative-Project-Management-Platform/issues">Explore student issues</a><a className="secondary" href="/api-docs">API documentation</a></div>
     </section>
     <section className="cards"><article><b>01 / PLAN</b><h2>Organize projects</h2><p>Bring work, people and priorities into one place.</p></article><article><b>02 / TRACK</b><h2>Move work forward</h2><p>Break projects into actionable tasks and milestones.</p></article><article><b>03 / LEARN</b><h2>Build together</h2><p>Practice real GitHub collaboration through student-owned issues.</p></article></section>
+    <CommentsPanel />
     <footer>DevFlow · Collaborative Project Management Platform</footer>
   </main>;
 }

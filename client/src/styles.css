@@ -1,1 +1,142 @@
 :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#e5e7eb;background:#0b1020;font-synthesis:none;text-rendering:optimizeLegibility}*{box-sizing:border-box}body{margin:0;min-width:320px;background:radial-gradient(ellipse at 50% 0%,#1e3154 0%,#0b1020 55%)}a{color:inherit;text-decoration:none}.shell{max-width:1120px;margin:auto;padding:28px 28px 24px}.nav{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #26334c;padding:8px 0 22px}.brand{font-weight:800;font-size:21px;letter-spacing:-.7px}.nav-note{color:#94a3b8;font-size:13px}.hero{padding:105px 0 85px;max-width:760px}.eyebrow{color:#67e8f9;font-size:12px;font-weight:800;letter-spacing:2px}.hero h1{font-size:clamp(48px,8vw,82px);line-height:1.02;letter-spacing:-5px;margin:20px 0}.hero h1 span{color:#8bafff}.intro{max-width:570px;color:#aab6ca;font-size:18px;line-height:1.7}.actions{display:flex;gap:14px;flex-wrap:wrap;margin-top:30px}.primary,.secondary{padding:13px 18px;border-radius:9px;font-weight:700;font-size:14px}.primary{background:#7397ff;color:#091126}.secondary{border:1px solid #40506d;color:#dbeafe}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.cards article{border:1px solid #263650;background:#111a2d;padding:24px;border-radius:14px}.cards b{color:#67e8f9;font-size:11px;letter-spacing:1px}.cards h2{font-size:19px;margin:20px 0 8px}.cards p,footer{color:#94a3b8;line-height:1.6}footer{padding:50px 0 10px;font-size:12px}@media(max-width:700px){.shell{padding:20px}.hero{padding:75px 0}.hero h1{letter-spacing:-3px}.cards{grid-template-columns:1fr}.intro{font-size:16px}}
+
+
+.comments-panel {
+  margin-top: 2.5rem;
+  padding: 1.5rem;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.comments-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.comments-header h2 {
+  margin: 0.25rem 0 0;
+  font-size: 1.25rem;
+}
+
+.user-switcher {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.user-switcher select {
+  padding: 0.4rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+.comments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  margin-bottom: 1.25rem;
+}
+
+.comment-card {
+  padding: 1rem;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(30, 41, 59, 0.55);
+}
+
+.comment-card.is-deleted {
+  opacity: 0.72;
+  border-style: dashed;
+}
+
+.comment-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  margin-bottom: 0.45rem;
+}
+
+.comment-time {
+  color: #94a3b8;
+}
+
+.edited-badge {
+  color: #38bdf8;
+  font-style: normal;
+}
+
+.comment-body {
+  margin: 0.25rem 0 0;
+  line-height: 1.5;
+}
+
+.deleted-notice {
+  margin: 0.25rem 0 0;
+  font-style: italic;
+  color: #94a3b8;
+}
+
+.comment-actions {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 0.65rem;
+}
+
+.link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #38bdf8;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.link-btn.danger {
+  color: #f87171;
+}
+
+.edit-form textarea,
+.comment-form textarea {
+  width: 100%;
+  padding: 0.65rem;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: #0f172a;
+  color: #f8fafc;
+  font-family: inherit;
+  margin-bottom: 0.5rem;
+  box-sizing: border-box;
+}
+
+.primary-btn,
+.secondary-btn {
+  padding: 0.45rem 0.9rem;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.primary-btn {
+  background: #38bdf8;
+  color: #0f172a;
+}
+
+.secondary-btn {
+  background: rgba(148, 163, 184, 0.2);
+  color: #f8fafc;
+}
+
+.comment-error {
+  color: #f87171;
+  font-size: 0.9rem;
+  margin-bottom: 0.75rem;
+}
