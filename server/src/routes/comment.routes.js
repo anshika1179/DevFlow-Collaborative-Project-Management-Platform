@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth } from '../middleware/require-auth.js';
 import { createCommentController } from '../controllers/comment.controller.js';
 
 export function createCommentRouter(prisma) {

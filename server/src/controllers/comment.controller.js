@@ -36,23 +36,27 @@ export function createCommentController(prisma = defaultPrisma) {
     });
   }
 
+  function isScopedOut(userOrgId, targetOrgId) {
+    return Boolean(userOrgId && userOrgId !== targetOrgId);
+  }
+
   async function listComments(req, res, next) {
     try {
       const { taskId } = req.params;
-      const { id: userId, organizationId } = req.user;
-
-      const membership = await getMembership(userId, organizationId);
-      if (!membership) {
-        return res.status(403).json({ success: false, message: 'Forbidden: not a member of this organization' });
-      }
+      const { id: userId, organizationId: scopedOrgId } = req.user;
 
       const task = await prisma.task.findUnique({
         where: { id: taskId },
         include: { project: { select: { organizationId: true } } }
       });
 
-      if (!task || task.project.organizationId !== organizationId) {
+      if (!task || isScopedOut(scopedOrgId, task.project.organizationId)) {
         return res.status(404).json({ success: false, message: 'Task not found' });
+      }
+
+      const membership = await getMembership(userId, task.project.organizationId);
+      if (!membership) {
+        return res.status(403).json({ success: false, message: 'Forbidden: not a member of this organization' });
       }
 
       const comments = await prisma.comment.findMany({
@@ -75,7 +79,7 @@ export function createCommentController(prisma = defaultPrisma) {
   async function createComment(req, res, next) {
     try {
       const { taskId } = req.params;
-      const { id: userId, organizationId } = req.user;
+      const { id: userId, organizationId: scopedOrgId } = req.user;
 
       const parsed = commentContentSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -85,18 +89,18 @@ export function createCommentController(prisma = defaultPrisma) {
         });
       }
 
-      const membership = await getMembership(userId, organizationId);
-      if (!membership) {
-        return res.status(403).json({ success: false, message: 'Forbidden: not a member of this organization' });
-      }
-
       const task = await prisma.task.findUnique({
         where: { id: taskId },
         include: { project: { select: { organizationId: true } } }
       });
 
-      if (!task || task.project.organizationId !== organizationId) {
+      if (!task || isScopedOut(scopedOrgId, task.project.organizationId)) {
         return res.status(404).json({ success: false, message: 'Task not found' });
+      }
+
+      const membership = await getMembership(userId, task.project.organizationId);
+      if (!membership) {
+        return res.status(403).json({ success: false, message: 'Forbidden: not a member of this organization' });
       }
 
       const comment = await prisma.comment.create({
@@ -119,7 +123,7 @@ export function createCommentController(prisma = defaultPrisma) {
   async function editComment(req, res, next) {
     try {
       const { commentId } = req.params;
-      const { id: userId, organizationId } = req.user;
+      const { id: userId, organizationId: scopedOrgId } = req.user;
 
       const parsed = commentContentSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -127,11 +131,6 @@ export function createCommentController(prisma = defaultPrisma) {
           success: false,
           message: parsed.error.issues[0]?.message || 'Invalid comment input'
         });
-      }
-
-      const membership = await getMembership(userId, organizationId);
-      if (!membership) {
-        return res.status(403).json({ success: false, message: 'Forbidden: not a member of this organization' });
       }
 
       const existing = await prisma.comment.findUnique({
@@ -143,8 +142,13 @@ export function createCommentController(prisma = defaultPrisma) {
         }
       });
 
-      if (!existing || existing.task.project.organizationId !== organizationId || existing.deletedAt) {
+      if (!existing || existing.deletedAt || isScopedOut(scopedOrgId, existing.task.project.organizationId)) {
         return res.status(404).json({ success: false, message: 'Comment not found' });
+      }
+
+      const membership = await getMembership(userId, existing.task.project.organizationId);
+      if (!membership) {
+        return res.status(403).json({ success: false, message: 'Forbidden: not a member of this organization' });
       }
 
       if (existing.authorId !== userId) {
@@ -171,12 +175,7 @@ export function createCommentController(prisma = defaultPrisma) {
   async function deleteComment(req, res, next) {
     try {
       const { commentId } = req.params;
-      const { id: userId, organizationId } = req.user;
-
-      const membership = await getMembership(userId, organizationId);
-      if (!membership) {
-        return res.status(403).json({ success: false, message: 'Forbidden: not a member of this organization' });
-      }
+      const { id: userId, organizationId: scopedOrgId } = req.user;
 
       const existing = await prisma.comment.findUnique({
         where: { id: commentId },
@@ -187,8 +186,13 @@ export function createCommentController(prisma = defaultPrisma) {
         }
       });
 
-      if (!existing || existing.task.project.organizationId !== organizationId || existing.deletedAt) {
+      if (!existing || existing.deletedAt || isScopedOut(scopedOrgId, existing.task.project.organizationId)) {
         return res.status(404).json({ success: false, message: 'Comment not found' });
+      }
+
+      const membership = await getMembership(userId, existing.task.project.organizationId);
+      if (!membership) {
+        return res.status(403).json({ success: false, message: 'Forbidden: not a member of this organization' });
       }
 
       const isAuthor = existing.authorId === userId;

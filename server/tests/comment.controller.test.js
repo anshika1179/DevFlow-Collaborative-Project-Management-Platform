@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { createCommentController } from '../src/controllers/comment.controller.js';
-import { createAuthMiddleware, requireAuth } from '../src/middleware/auth.js';
+import { createRequireAuth } from '../src/middleware/require-auth.js';
 
 function signTestJwt(payload, secret) {
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
@@ -58,11 +58,12 @@ function createMockPrisma({
   };
 }
 
-test('requireAuth returns 401 when Bearer token is missing', () => {
+test('requireAuth returns 401 when Bearer token is missing', async () => {
+  const requireAuth = createRequireAuth({ prisma: {} });
   const req = { header: () => undefined };
   const res = createMockRes();
   let nextCalled = false;
-  requireAuth(req, res, () => {
+  await requireAuth(req, res, () => {
     nextCalled = true;
   });
   assert.equal(nextCalled, false);
@@ -70,7 +71,8 @@ test('requireAuth returns 401 when Bearer token is missing', () => {
   assert.equal(res.body.success, false);
 });
 
-test('requireAuth rejects forged x-user-id and x-org-id headers without a valid JWT', () => {
+test('requireAuth rejects forged x-user-id and x-org-id headers without a valid JWT', async () => {
+  const requireAuth = createRequireAuth({ prisma: {} });
   const req = {
     header: (name) => {
       if (name === 'x-user-id') return 'forged-admin';
@@ -80,31 +82,61 @@ test('requireAuth rejects forged x-user-id and x-org-id headers without a valid 
   };
   const res = createMockRes();
   let nextCalled = false;
-  requireAuth(req, res, () => {
+  await requireAuth(req, res, () => {
     nextCalled = true;
   });
   assert.equal(nextCalled, false);
   assert.equal(res.statusCode, 401);
 });
 
-test('requireAuth rejects tampered JWT with 401', () => {
+test('requireAuth rejects JWT missing exp claim with 401', async () => {
   process.env.JWT_SECRET = 'test-secret-key';
-  const token = signTestJwt({ sub: 'u-1', orgId: 'org-1' }, 'wrong-secret');
+  const requireAuth = createRequireAuth({ prisma: {} });
+  const token = signTestJwt({ sub: 'u-1' }, 'test-secret-key');
   const req = {
     header: (name) => (name.toLowerCase() === 'authorization' ? `Bearer ${token}` : undefined)
   };
   const res = createMockRes();
   let nextCalled = false;
-  requireAuth(req, res, () => {
+  await requireAuth(req, res, () => {
     nextCalled = true;
   });
   assert.equal(nextCalled, false);
   assert.equal(res.statusCode, 401);
 });
 
-test('requireAuth derives user and org from verified JWT and ignores forged headers', () => {
+test('requireAuth rejects tampered JWT with 401', async () => {
   process.env.JWT_SECRET = 'test-secret-key';
-  const token = signTestJwt({ sub: 'u-verified', orgId: 'org-verified' }, 'test-secret-key');
+  const requireAuth = createRequireAuth({ prisma: {} });
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  const token = signTestJwt({ sub: 'u-1', exp }, 'wrong-secret');
+  const req = {
+    header: (name) => (name.toLowerCase() === 'authorization' ? `Bearer ${token}` : undefined)
+  };
+  const res = createMockRes();
+  let nextCalled = false;
+  await requireAuth(req, res, () => {
+    nextCalled = true;
+  });
+  assert.equal(nextCalled, false);
+  assert.equal(res.statusCode, 401);
+});
+
+test('requireAuth reloads user from DB, exposes { id, name, email }, and ignores forged headers', async () => {
+  process.env.JWT_SECRET = 'test-secret-key';
+  const requireAuth = createRequireAuth({
+    prisma: {
+      user: {
+        async findUnique({ where }) {
+          return where.id === 'u-verified'
+            ? { id: 'u-verified', name: 'Alice Chen', email: 'alice@example.com' }
+            : null;
+        }
+      }
+    }
+  });
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  const token = signTestJwt({ sub: 'u-verified', exp }, 'test-secret-key');
   const req = {
     header: (name) => {
       const lower = name.toLowerCase();
@@ -116,28 +148,60 @@ test('requireAuth derives user and org from verified JWT and ignores forged head
   };
   const res = createMockRes();
   let nextCalled = false;
-  requireAuth(req, res, () => {
+  await requireAuth(req, res, () => {
     nextCalled = true;
   });
   assert.equal(nextCalled, true);
-  assert.deepEqual(req.user, { id: 'u-verified', organizationId: 'org-verified' });
+  assert.deepEqual(req.user, {
+    id: 'u-verified',
+    name: 'Alice Chen',
+    email: 'alice@example.com'
+  });
 });
 
-test('injected testAuthenticator is disabled outside NODE_ENV=test', () => {
+test('injected testAuthenticator is disabled outside NODE_ENV=test', async () => {
   const prevEnv = process.env.NODE_ENV;
   process.env.NODE_ENV = 'production';
-  const prodAuth = createAuthMiddleware({
-    testAuthenticator: () => ({ id: 'test-u', organizationId: 'test-org' })
+  const prodAuth = createRequireAuth({
+    prisma: {},
+    testAuthenticator: () => ({ id: 'test-u', name: 'Test', email: 't@example.com' })
   });
   const req = { header: () => undefined };
   const res = createMockRes();
   let nextCalled = false;
-  prodAuth(req, res, () => {
+  await prodAuth(req, res, () => {
     nextCalled = true;
   });
   process.env.NODE_ENV = prevEnv;
   assert.equal(nextCalled, false);
   assert.equal(res.statusCode, 401);
+});
+
+test('editComment derives organization from task when req.user.organizationId is omitted', async () => {
+  const prisma = createMockPrisma({
+    memberships: { 'u-1:org-1': { userId: 'u-1', organizationId: 'org-1', role: 'MEMBER' } },
+    comments: {
+      'c-1': {
+        id: 'c-1',
+        authorId: 'u-1',
+        content: 'Original',
+        deletedAt: null,
+        task: { project: { organizationId: 'org-1' } }
+      }
+    }
+  });
+  const controller = createCommentController(prisma);
+  const req = {
+    params: { commentId: 'c-1' },
+    user: { id: 'u-1', name: 'Alice', email: 'alice@example.com' },
+    body: { content: 'Multi-org edit' }
+  };
+  const res = createMockRes();
+  await controller.editComment(req, res, (err) => {
+    throw err;
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.data.content, 'Multi-org edit');
 });
 
 test('editComment rejects empty content with 400', async () => {
