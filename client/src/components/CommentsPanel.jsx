@@ -1,10 +1,6 @@
 import { useState } from 'react';
 
-const DEMO_USERS = [
-  { id: 'user-alice', name: 'Alice Chen', role: 'MEMBER' },
-  { id: 'user-bob', name: 'Bob Patel', role: 'MEMBER' },
-  { id: 'user-carol', name: 'Carol Vance', role: 'ADMIN' }
-];
+const DEFAULT_SESSION_USER = { id: 'user-alice', name: 'Alice Chen', role: 'MEMBER' };
 
 const INITIAL_COMMENTS = [
   {
@@ -29,15 +25,12 @@ const INITIAL_COMMENTS = [
   }
 ];
 
-export default function CommentsPanel() {
-  const [currentUserId, setCurrentUserId] = useState(DEMO_USERS[0].id);
+export default function CommentsPanel({ currentUser = DEFAULT_SESSION_USER }) {
   const [comments, setComments] = useState(INITIAL_COMMENTS);
   const [newContent, setNewContent] = useState('');
   const [editingId, setEditingId] = useState(null);
   const [editContent, setEditContent] = useState('');
   const [error, setError] = useState('');
-
-  const currentUser = DEMO_USERS.find((u) => u.id === currentUserId) || DEMO_USERS[0];
 
   function handleAddComment(e) {
     e.preventDefault();
@@ -121,23 +114,9 @@ export default function CommentsPanel() {
           <p className="eyebrow">TASK DISCUSSION · #61</p>
           <h2>Comments &amp; Moderation</h2>
         </div>
-        <label className="user-switcher">
-          <span>Acting as:</span>
-          <select
-            aria-label="Acting as user"
-            value={currentUserId}
-            onChange={(e) => {
-              setCurrentUserId(e.target.value);
-              cancelEdit();
-            }}
-          >
-            {DEMO_USERS.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name} ({u.role})
-              </option>
-            ))}
-          </select>
-        </label>
+        <span className="user-switcher">
+          Signed in as: <strong>{currentUser.name}</strong> ({currentUser.role})
+        </span>
       </div>
 
       {error && <p className="comment-error" role="alert">{error}</p>}

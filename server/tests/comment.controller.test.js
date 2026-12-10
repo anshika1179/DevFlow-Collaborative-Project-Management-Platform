@@ -1,7 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import { createCommentController } from '../src/controllers/comment.controller.js';
-import { requireAuth } from '../src/middleware/auth.js';
+import { createAuthMiddleware, requireAuth } from '../src/middleware/auth.js';
+
+function signTestJwt(payload, secret) {
+  const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(`${header}.${body}`).digest('base64url');
+  return `${header}.${body}.${sig}`;
+}
 
 function createMockRes() {
   const res = {
@@ -50,7 +58,7 @@ function createMockPrisma({
   };
 }
 
-test('requireAuth returns 401 when user or org headers are missing', () => {
+test('requireAuth returns 401 when Bearer token is missing', () => {
   const req = { header: () => undefined };
   const res = createMockRes();
   let nextCalled = false;
@@ -60,6 +68,76 @@ test('requireAuth returns 401 when user or org headers are missing', () => {
   assert.equal(nextCalled, false);
   assert.equal(res.statusCode, 401);
   assert.equal(res.body.success, false);
+});
+
+test('requireAuth rejects forged x-user-id and x-org-id headers without a valid JWT', () => {
+  const req = {
+    header: (name) => {
+      if (name === 'x-user-id') return 'forged-admin';
+      if (name === 'x-org-id') return 'forged-org';
+      return undefined;
+    }
+  };
+  const res = createMockRes();
+  let nextCalled = false;
+  requireAuth(req, res, () => {
+    nextCalled = true;
+  });
+  assert.equal(nextCalled, false);
+  assert.equal(res.statusCode, 401);
+});
+
+test('requireAuth rejects tampered JWT with 401', () => {
+  process.env.JWT_SECRET = 'test-secret-key';
+  const token = signTestJwt({ sub: 'u-1', orgId: 'org-1' }, 'wrong-secret');
+  const req = {
+    header: (name) => (name.toLowerCase() === 'authorization' ? `Bearer ${token}` : undefined)
+  };
+  const res = createMockRes();
+  let nextCalled = false;
+  requireAuth(req, res, () => {
+    nextCalled = true;
+  });
+  assert.equal(nextCalled, false);
+  assert.equal(res.statusCode, 401);
+});
+
+test('requireAuth derives user and org from verified JWT and ignores forged headers', () => {
+  process.env.JWT_SECRET = 'test-secret-key';
+  const token = signTestJwt({ sub: 'u-verified', orgId: 'org-verified' }, 'test-secret-key');
+  const req = {
+    header: (name) => {
+      const lower = name.toLowerCase();
+      if (lower === 'authorization') return `Bearer ${token}`;
+      if (lower === 'x-user-id') return 'forged-user';
+      if (lower === 'x-org-id') return 'forged-org';
+      return undefined;
+    }
+  };
+  const res = createMockRes();
+  let nextCalled = false;
+  requireAuth(req, res, () => {
+    nextCalled = true;
+  });
+  assert.equal(nextCalled, true);
+  assert.deepEqual(req.user, { id: 'u-verified', organizationId: 'org-verified' });
+});
+
+test('injected testAuthenticator is disabled outside NODE_ENV=test', () => {
+  const prevEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  const prodAuth = createAuthMiddleware({
+    testAuthenticator: () => ({ id: 'test-u', organizationId: 'test-org' })
+  });
+  const req = { header: () => undefined };
+  const res = createMockRes();
+  let nextCalled = false;
+  prodAuth(req, res, () => {
+    nextCalled = true;
+  });
+  process.env.NODE_ENV = prevEnv;
+  assert.equal(nextCalled, false);
+  assert.equal(res.statusCode, 401);
 });
 
 test('editComment rejects empty content with 400', async () => {
