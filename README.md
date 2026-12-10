@@ -36,7 +36,7 @@ This repository contains the initial working foundation. Features are intentiona
 - `DELETE /api/comments/:commentId` — Soft-delete a comment (author or organization `ADMIN`; sets `deletedAt` and `deletedById` to preserve audit history).
 
 ### Edge cases & authorization
-- Requests without `x-user-id` and `x-org-id` headers return `401`.
+- Requests without a valid `Authorization: Bearer <token>` JWT return `401` (client-supplied `x-user-id` / `x-org-id` headers are ignored/rejected).
 - Cross-organization access returns `404` (tenant isolation).
 - Non-author edits and non-author, non-admin deletes return `403`.
 - Empty or >2000-character comment content returns `400`.

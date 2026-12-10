@@ -1,38 +1,62 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const DEFAULT_SESSION_USER = { id: 'user-alice', name: 'Alice Chen', role: 'MEMBER' };
 
-const INITIAL_COMMENTS = [
-  {
-    id: 'c-1',
-    authorId: 'user-alice',
-    authorName: 'Alice Chen',
-    content: 'Initial API contract for task comments is ready for review.',
-    createdAt: '2026-12-10T09:15:00.000Z',
-    editedAt: null,
-    deletedAt: null,
-    deletedByName: null
-  },
-  {
-    id: 'c-2',
-    authorId: 'user-bob',
-    authorName: 'Bob Patel',
-    content: 'Looks good! Let us make sure tenant isolation is enforced on every route.',
-    createdAt: '2026-12-10T09:22:00.000Z',
-    editedAt: null,
-    deletedAt: null,
-    deletedByName: null
-  }
-];
-
-export default function CommentsPanel({ currentUser = DEFAULT_SESSION_USER }) {
-  const [comments, setComments] = useState(INITIAL_COMMENTS);
+export default function CommentsPanel({
+  taskId = 'demo-task-1',
+  authToken = '',
+  apiBaseUrl = '/api',
+  currentUser = DEFAULT_SESSION_USER
+}) {
+  const [comments, setComments] = useState([]);
+  const [loading, setLoading] = useState(false);
   const [newContent, setNewContent] = useState('');
   const [editingId, setEditingId] = useState(null);
   const [editContent, setEditContent] = useState('');
   const [error, setError] = useState('');
 
-  function handleAddComment(e) {
+  function getAuthHeaders() {
+    const headers = { 'Content-Type': 'application/json' };
+    if (authToken) {
+      headers.Authorization = `Bearer ${authToken}`;
+    }
+    return headers;
+  }
+
+  useEffect(() => {
+    if (!taskId || !authToken) return;
+    let cancelled = false;
+    async function loadComments() {
+      setLoading(true);
+      setError('');
+      try {
+        const res = await fetch(`${apiBaseUrl}/tasks/${taskId}/comments`, {
+          headers: getAuthHeaders()
+        });
+        const payload = await res.json();
+        if (!res.ok) {
+          throw new Error(payload.message || 'Failed to load comments');
+        }
+        if (!cancelled) {
+          setComments(payload.data || []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+    loadComments();
+    return () => {
+      cancelled = true;
+    };
+  }, [taskId, authToken, apiBaseUrl]);
+
+  async function handleAddComment(e) {
     e.preventDefault();
     const trimmed = newContent.trim();
     if (!trimmed) {
@@ -40,26 +64,27 @@ export default function CommentsPanel({ currentUser = DEFAULT_SESSION_USER }) {
       return;
     }
     setError('');
-    setComments((prev) => [
-      ...prev,
-      {
-        id: `c-${Date.now()}`,
-        authorId: currentUser.id,
-        authorName: currentUser.name,
-        content: trimmed,
-        createdAt: new Date().toISOString(),
-        editedAt: null,
-        deletedAt: null,
-        deletedByName: null
+    try {
+      const res = await fetch(`${apiBaseUrl}/tasks/${taskId}/comments`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ content: trimmed })
+      });
+      const payload = await res.json();
+      if (!res.ok) {
+        throw new Error(payload.message || 'Failed to post comment');
       }
-    ]);
-    setNewContent('');
+      setComments((prev) => [...prev, payload.data]);
+      setNewContent('');
+    } catch (err) {
+      setError(err.message);
+    }
   }
 
   function startEdit(comment) {
     setError('');
     setEditingId(comment.id);
-    setEditContent(comment.content);
+    setEditContent(comment.content || '');
   }
 
   function cancelEdit() {
@@ -68,42 +93,61 @@ export default function CommentsPanel({ currentUser = DEFAULT_SESSION_USER }) {
     setError('');
   }
 
-  function saveEdit(commentId) {
+  async function saveEdit(commentId) {
     const trimmed = editContent.trim();
     if (!trimmed) {
       setError('Edited comment cannot be empty.');
       return;
     }
     setError('');
-    setComments((prev) =>
-      prev.map((c) =>
-        c.id === commentId && c.authorId === currentUser.id && !c.deletedAt
-          ? { ...c, content: trimmed, editedAt: new Date().toISOString() }
-          : c
-      )
-    );
-    setEditingId(null);
-    setEditContent('');
+    try {
+      const res = await fetch(`${apiBaseUrl}/comments/${commentId}`, {
+        method: 'PATCH',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ content: trimmed })
+      });
+      const payload = await res.json();
+      if (!res.ok) {
+        throw new Error(payload.message || 'Failed to update comment');
+      }
+      setComments((prev) => prev.map((c) => (c.id === commentId ? payload.data : c)));
+      setEditingId(null);
+      setEditContent('');
+    } catch (err) {
+      setError(err.message);
+    }
   }
 
-  function handleDelete(comment) {
+  async function handleDelete(comment) {
     const canDelete = comment.authorId === currentUser.id || currentUser.role === 'ADMIN';
     if (!canDelete || comment.deletedAt) return;
     setError('');
-    setComments((prev) =>
-      prev.map((c) =>
-        c.id === comment.id
-          ? {
-              ...c,
-              content: null,
-              deletedAt: new Date().toISOString(),
-              deletedByName: currentUser.name
-            }
-          : c
-      )
-    );
-    if (editingId === comment.id) {
-      cancelEdit();
+    try {
+      const res = await fetch(`${apiBaseUrl}/comments/${comment.id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders()
+      });
+      const payload = await res.json();
+      if (!res.ok) {
+        throw new Error(payload.message || 'Failed to delete comment');
+      }
+      setComments((prev) =>
+        prev.map((c) =>
+          c.id === comment.id
+            ? {
+                ...c,
+                content: null,
+                deletedAt: payload.data.deletedAt,
+                deletedById: payload.data.deletedById
+              }
+            : c
+        )
+      );
+      if (editingId === comment.id) {
+        cancelEdit();
+      }
+    } catch (err) {
+      setError(err.message);
     }
   }
 
@@ -120,6 +164,7 @@ export default function CommentsPanel({ currentUser = DEFAULT_SESSION_USER }) {
       </div>
 
       {error && <p className="comment-error" role="alert">{error}</p>}
+      {loading && <p className="comment-time">Loading comments...</p>}
 
       <div className="comments-list">
         {comments.map((comment) => {
@@ -127,6 +172,7 @@ export default function CommentsPanel({ currentUser = DEFAULT_SESSION_USER }) {
           const isAdmin = currentUser.role === 'ADMIN';
           const canEdit = isAuthor && !comment.deletedAt;
           const canDelete = (isAuthor || isAdmin) && !comment.deletedAt;
+          const authorDisplay = comment.author?.name || comment.authorName || comment.authorId;
 
           return (
             <article
@@ -134,7 +180,7 @@ export default function CommentsPanel({ currentUser = DEFAULT_SESSION_USER }) {
               className={`comment-card ${comment.deletedAt ? 'is-deleted' : ''}`}
             >
               <div className="comment-meta">
-                <strong>{comment.authorName}</strong>
+                <strong>{authorDisplay}</strong>
                 <span className="comment-time">
                   {new Date(comment.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   {comment.editedAt && !comment.deletedAt && (
@@ -145,7 +191,7 @@ export default function CommentsPanel({ currentUser = DEFAULT_SESSION_USER }) {
 
               {comment.deletedAt ? (
                 <p className="deleted-notice">
-                  Comment deleted by {comment.deletedByName} (audit record preserved)
+                  Comment deleted (audit record preserved)
                 </p>
               ) : editingId === comment.id ? (
                 <div className="edit-form">
